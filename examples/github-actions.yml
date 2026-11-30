@@ -1,0 +1,30 @@
+# .github/workflows/tests.yml
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write          # save the history cache
+      pull-requests: write    # only needed for comment: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      # ... set up your language and dependencies ...
+
+      - name: Run tests
+        run: pytest --junitxml=reports/junit.xml
+
+      - name: Track flaky tests
+        if: always()            # run even when tests failed
+        uses: ItzConsit/flakewatch@v0
+        with:
+          junit-path: reports/junit.xml
+          comment: "true"
+          # fail-on: flaky

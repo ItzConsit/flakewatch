@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you run, what did you expect and what did you get instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: flakewatch version
+      placeholder: "flakewatch --version"
+    validations:
+      required: true
+  - type: input
+    id: runner
+    attributes:
+      label: Test runner and version
+      placeholder: "pytest 8.3, Maven Surefire 3.2, jest-junit 16, ..."
+  - type: textarea
+    id: report
+    attributes:
+      label: Minimal JUnit XML (if the problem is about parsing)
+      render: xml

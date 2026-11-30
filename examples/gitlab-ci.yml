@@ -1,0 +1,20 @@
+# Example for GitLab CI. The history database is kept in the job cache.
+test:
+  image: python:3.12
+  cache:
+    key: flakewatch
+    paths:
+      - .flakewatch/
+  script:
+    - pip install -r requirements.txt flakewatch
+    - pytest --junitxml=reports/junit.xml || status=$?
+    - flakewatch ingest reports/junit.xml
+    - flakewatch report --format markdown --output flaky-report.md
+    - flakewatch report
+    - exit ${status:-0}
+  artifacts:
+    when: always
+    paths:
+      - flaky-report.md
+    reports:
+      junit: reports/junit.xml

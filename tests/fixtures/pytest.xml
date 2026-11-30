@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="pytest" errors="1" failures="1" skipped="1" tests="5" time="1.234">
+    <testcase classname="tests.test_api" name="test_login" time="0.120" />
+    <testcase classname="tests.test_api" name="test_logout" time="0.050">
+      <failure message="AssertionError: expected 200, got 503">Traceback (most recent call last):
+  ...
+AssertionError: expected 200, got 503</failure>
+    </testcase>
+    <testcase classname="tests.test_db" name="test_migration" time="0.900">
+      <error message="TimeoutError: connection timed out" />
+    </testcase>
+    <testcase classname="tests.test_db" name="test_seed[sqlite]" time="0.000">
+      <skipped type="pytest.skip" message="needs postgres" />
+    </testcase>
+    <testcase classname="tests.test_db" name="test_seed[postgres]" time="0.164" />
+  </testsuite>
+</testsuites>

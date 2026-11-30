@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.OrderServiceTest" tests="3" failures="0" errors="0" skipped="0" time="2.5">
+  <testcase name="createsOrder" classname="com.example.OrderServiceTest" time="0.8"/>
+  <testcase name="cancelsOrder" classname="com.example.OrderServiceTest" time="1.2">
+    <flakyFailure message="expected:&lt;CANCELLED&gt; but was:&lt;PENDING&gt;" type="org.opentest4j.AssertionFailedError">
+      <stackTrace>org.opentest4j.AssertionFailedError: expected:&lt;CANCELLED&gt; but was:&lt;PENDING&gt;</stackTrace>
+    </flakyFailure>
+  </testcase>
+  <testcase name="refundsOrder" classname="com.example.OrderServiceTest" time="0.5"/>
+</testsuite>

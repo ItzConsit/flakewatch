@@ -1,0 +1,180 @@
+name: flakewatch
+description: Find flaky tests by tracking JUnit XML results across CI runs.
+author: ItzConsit
+branding:
+  icon: activity
+  color: orange
+
+inputs:
+  junit-path:
+    description: JUnit XML files, directories or glob patterns, one per line.
+    required: true
+  db-path:
+    description: Where the history database is kept between runs.
+    default: .flakewatch/history.db
+  cache-key:
+    description: >
+      Prefix of the cache that stores the history. Use a different value per
+      matrix leg if several jobs of one workflow use this action.
+    default: flakewatch
+  branch:
+    description: Only analyze runs from this branch. Empty means all branches.
+    default: ""
+  window:
+    description: Number of most recent runs to analyze.
+    default: "200"
+  min-runs:
+    description: Runs needed before a test can be marked as suspect.
+    default: "3"
+  fail-on:
+    description: Fail the step if tests of this level are found (never, flaky, suspect).
+    default: never
+  summary:
+    description: Add the report to the job summary.
+    default: "true"
+  comment:
+    description: Post or update a comment with the report on pull requests.
+    default: "false"
+  github-token:
+    description: Token used for the pull request comment.
+    default: ${{ github.token }}
+  python-version:
+    description: Python version used to run flakewatch.
+    default: "3.12"
+
+outputs:
+  flaky-count:
+    description: Number of tests classified as flaky.
+    value: ${{ steps.report.outputs.flaky-count }}
+  suspect-count:
+    description: Number of tests classified as suspect.
+    value: ${{ steps.report.outputs.suspect-count }}
+  failing-count:
+    description: Number of tests that failed in all recent runs.
+    value: ${{ steps.report.outputs.failing-count }}
+  report-path:
+    description: Path of the Markdown report.
+    value: ${{ steps.report.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore test history
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ inputs.db-path }}
+        key: ${{ inputs.cache-key }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ inputs.cache-key }}-run-
+
+    - name: Set up Python
+      id: python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    - name: Install flakewatch
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PYTHON: ${{ steps.python.outputs.python-path }}
+      run: |
+        lib="$RUNNER_TEMP/flakewatch-lib"
+        "$PYTHON" -m pip install --quiet --disable-pip-version-check --target "$lib" "$ACTION_PATH"
+        {
+          echo "FLAKEWATCH_PY=$PYTHON"
+          echo "FLAKEWATCH_LIB=$lib"
+        } >> "$GITHUB_ENV"
+
+    - name: Record test results
+      shell: bash
+      env:
+        JUNIT_PATH: ${{ inputs.junit-path }}
+        DB: ${{ inputs.db-path }}
+      run: |
+        # One pattern per line; plain loop instead of mapfile for bash 3.2 on macOS.
+        patterns=()
+        while IFS= read -r line; do
+          patterns+=("$line")
+        done < <(printf '%s\n' "$JUNIT_PATH" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d')
+        PYTHONPATH="$FLAKEWATCH_LIB" "$FLAKEWATCH_PY" -m flakewatch ingest "${patterns[@]}" --db "$DB" --allow-empty
+
+    - name: Build report
+      id: report
+      shell: bash
+      env:
+        DB: ${{ inputs.db-path }}
+        BRANCH: ${{ inputs.branch }}
+        WINDOW: ${{ inputs.window }}
+        MIN_RUNS: ${{ inputs.min-runs }}
+        SUMMARY: ${{ inputs.summary }}
+      run: |
+        fw() { PYTHONPATH="$FLAKEWATCH_LIB" "$FLAKEWATCH_PY" -m flakewatch "$@"; }
+        args=(--db "$DB" --window "$WINDOW" --min-runs "$MIN_RUNS")
+        if [ -n "$BRANCH" ]; then args+=(--branch "$BRANCH"); fi
+
+        report="$RUNNER_TEMP/flakewatch-report.md"
+        fw report "${args[@]}" --format markdown --output "$report"
+        fw report "${args[@]}" --format json --limit 0 --output "$RUNNER_TEMP/flakewatch-report.json"
+        fw report "${args[@]}"
+
+        "$FLAKEWATCH_PY" - "$RUNNER_TEMP/flakewatch-report.json" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        summary = json.load(open(sys.argv[1], encoding="utf-8"))["summary"]
+        for key in ("flaky", "suspect", "failing"):
+            print(f"{key}-count={summary[key]}")
+        PY
+        echo "report-path=$report" >> "$GITHUB_OUTPUT"
+
+        if [ "$SUMMARY" = "true" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+
+    - name: Save test history
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ inputs.db-path }}
+        key: ${{ inputs.cache-key }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Comment on pull request
+      if: inputs.comment == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+      uses: actions/github-script@v7
+      env:
+        REPORT_PATH: ${{ steps.report.outputs.report-path }}
+        FOUND: ${{ steps.report.outputs.flaky-count != '0' || steps.report.outputs.suspect-count != '0' }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          const marker = '<!-- flakewatch-report -->';
+          const body = fs.readFileSync(process.env.REPORT_PATH, 'utf8');
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          try {
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else if (process.env.FOUND === 'true') {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+          } catch (error) {
+            core.warning(`flakewatch could not comment on the pull request: ${error.message}`);
+          }
+
+    - name: Check for flaky tests
+      if: inputs.fail-on != 'never'
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        FLAKY: ${{ steps.report.outputs.flaky-count }}
+        SUSPECT: ${{ steps.report.outputs.suspect-count }}
+      run: |
+        if [ "$FAIL_ON" = "flaky" ] && [ "$FLAKY" != "0" ]; then
+          echo "::error::flakewatch found $FLAKY flaky test(s)"; exit 1
+        fi
+        if [ "$FAIL_ON" = "suspect" ] && { [ "$FLAKY" != "0" ] || [ "$SUSPECT" != "0" ]; }; then
+          echo "::error::flakewatch found $FLAKY flaky and $SUSPECT suspect test(s)"; exit 1
+        fi
