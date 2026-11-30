@@ -1,6 +1,6 @@
 # Publishes to PyPI when a version tag like v0.1.0 is pushed.
 # The moving major tag (v0) used by the GitHub Action does not trigger it.
-# Requires a trusted publisher on PyPI, see RELEASING.md.
+# Requires a trusted publisher on PyPI for this workflow and the "pypi" environment.
 name: Release
 
 on:

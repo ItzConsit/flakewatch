@@ -25,7 +25,7 @@ ruff format .
 
 - flakewatch has no runtime dependencies. Please keep it that way; the standard
   library covers XML parsing, SQLite and the CLI.
-- Python 3.9 is the oldest supported version.
+- Python 3.10 is the oldest supported version.
 - New behaviour needs a test. For parser changes, add a small anonymized report
   to `tests/fixtures/`.
 - Changes to the database schema need a migration and a bump of

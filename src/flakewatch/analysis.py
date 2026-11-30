@@ -19,6 +19,7 @@ Every test ends up in one of four buckets:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from itertools import pairwise
 from typing import Iterable, Optional
 
 from flakewatch.junit import ERROR, FAILED, PASSED, RETRIED
@@ -93,7 +94,7 @@ def analyze_test(
     passed = runs - failed
     retried = sum(1 for obs, _ in considered if obs.status == RETRIED)
 
-    flips = sum(1 for a, b in zip(outcomes, outcomes[1:]) if a != b)
+    flips = sum(1 for a, b in pairwise(outcomes) if a != b)
     flip_rate = flips / (runs - 1) if runs > 1 else 0.0
     fail_rate = failed / runs
 

@@ -1,7 +1,7 @@
 # flakewatch
 
 [![CI](https://github.com/ItzConsit/flakewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ItzConsit/flakewatch/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Find flaky tests by tracking test results across CI runs.
